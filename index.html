@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Atlas portfolio</title>
+<meta name="claude:search" content="A desktop investment portfolio dashboard for an insurance company, built around a spinning 3D globe with glowing city lights. Click a country to see its shares and bonds; switch to share, bond and credit-rating views with sortable tables, rating ladders and maturity profiles. Opens with a glowing welcome intro, refreshes share prices live, loads holdings from an Excel upload, and changes between day and night looks by local time.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#060d0a;--glass:rgba(12,22,17,.6);--glass2:rgba(255,255,255,.045);--line:rgba(255,255,255,.09);--ink:#eef2ec;--mut:#8fa197;--gold:#e6b85c;--gold2:rgba(230,184,92,.16);--up:#46d68a;--dn:#ff7a6b;--s1:#e6b85c;--s2:#7fb894;--s3:#d9d2bd;--sh:0 20px 60px rgba(0,0,0,.45)}
+:root[data-mode=light]{--bg:#dfe6da;--glass:rgba(255,255,255,.64);--glass2:rgba(20,40,30,.045);--line:rgba(20,40,30,.11);--ink:#14201a;--mut:#56675d;--gold:#815e17;--gold2:rgba(129,94,23,.14);--up:#107146;--dn:#b6382a;--s1:#b8862b;--s2:#4f8a63;--s3:#8a8370;--sh:0 20px 50px rgba(40,60,45,.18)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Manrope,system-ui,sans-serif;overflow:hidden;font-feature-settings:"tnum";min-width:1180px}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.g{background:var(--glass);backdrop-filter:blur(18px) saturate(1.3);-webkit-backdrop-filter:blur(18px) saturate(1.3);border:1px solid var(--line);border-radius:22px;box-shadow:var(--sh);pointer-events:auto}
+.c{opacity:.4}.up{color:var(--up)}.dn{color:var(--dn)}
+.lbl{font-size:13px;color:var(--mut);font-weight:500}.sub{font-size:13px;color:var(--mut)}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.badge{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;font-size:13px;font-weight:700;background:color-mix(in srgb,currentColor 14%,transparent);white-space:nowrap}
+.w{opacity:0;transform:translateY(22px) scale(.96);filter:blur(10px);transition:opacity .9s cubic-bezier(.2,.8,.2,1),transform .9s cubic-bezier(.2,.8,.2,1),filter .9s}
+.in .w{opacity:1;transform:none;filter:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#intro{position:fixed;inset:0;z-index:20;background:radial-gradient(ellipse at 50% 55%,#16241d,#050907 70%);display:grid;place-items:center;transition:opacity .9s;cursor:pointer}
+#intro.gone{opacity:0;pointer-events:none}
+#intro h1{margin:0;font-size:44px;font-weight:600;letter-spacing:-.01em;color:#e9e4d4;opacity:0;filter:blur(14px);transform:scale(.97);text-shadow:0 0 18px rgba(255,232,180,.55),0 0 48px rgba(230,184,92,.35);animation:wel 5.2s cubic-bezier(.3,.7,.2,1) .35s forwards}
+#intro h1 b{font-weight:800;color:#fff3d6}
+#intro p{position:absolute;bottom:40px;margin:0;font-size:13px;color:#6f8077}
+@keyframes wel{0%{opacity:0;filter:blur(14px);transform:scale(.97)}22%,80%{opacity:1;filter:blur(0);transform:scale(1)}100%{opacity:0;filter:blur(8px);transform:scale(1.02)}}
+#app{position:fixed;inset:0;transform-origin:50% 55%}
+#app.pre{transform:perspective(1600px) translateY(6%) rotateX(14deg) scale(.52);border-radius:40px;overflow:hidden;opacity:0}
+#app.fly{transition:transform 1.6s cubic-bezier(.2,.8,.15,1),opacity .6s,border-radius 1.6s;opacity:1}
+#app.pre.fly{box-shadow:0 0 0 2px rgba(120,190,255,.6),0 0 60px rgba(90,170,255,.55),0 0 140px rgba(90,170,255,.3)}
+#app:not(.pre).fly{transform:none;border-radius:0}
+</style>
+<div id="intro"><h1 id="welc">Welcome back, <b>Doha Insurance Group</b></h1><p>Click to skip</p></div>
+
+<div id="app" class="pre">
+<style>
+#globe{position:absolute;left:0;right:0;top:0;height:190vh;transition:filter .6s,transform .8s;transform-origin:50% 60vh}
+#stage{position:absolute;inset:0;background:linear-gradient(180deg,#2f6fbf 0%,#5f9ad8 38%,#a9cdec 72%,#d8eaf6 100%)}
+#stage::before{content:"";position:absolute;inset:0;pointer-events:none;transition:opacity 1.5s;opacity:0;background:url(sky.jpg) center/cover;mix-blend-mode:screen}
+#stage::after{content:"";position:absolute;width:520px;height:520px;right:6%;top:-160px;border-radius:50%;pointer-events:none;background:radial-gradient(circle,rgba(255,250,225,.95) 0,rgba(255,236,170,.45) 12%,rgba(255,220,140,.12) 35%,transparent 65%);transition:opacity 1.5s}
+:root[data-wx=cloudy] #stage,:root[data-wx=fog] #stage{background:linear-gradient(180deg,#6f8193 0%,#93a3b2 45%,#c3ced7 100%)}
+:root[data-wx=rain] #stage,:root[data-wx=storm] #stage{background:linear-gradient(180deg,#36424e 0%,#56636f 45%,#8794a0 100%)}
+:root[data-wx=dust] #stage{background:linear-gradient(180deg,#a7865a 0%,#c9a877 45%,#e6d2ab 100%)}
+:root:not([data-wx=clear]) #stage::after{opacity:0}
+:root[data-mode=dark] #stage{background:linear-gradient(180deg,#01030a 0%,#061227 55%,#0d2342 100%)}
+:root[data-mode=dark] #stage::before{opacity:.9}
+:root[data-mode=dark] #stage::after{right:8%;top:-120px;width:360px;height:360px;background:radial-gradient(circle,rgba(235,240,255,.9) 0,rgba(200,215,255,.3) 9%,rgba(170,190,255,.08) 30%,transparent 60%)}
+:root[data-mode=dark]:not([data-wx=clear]) #stage{background:linear-gradient(180deg,#05080c 0%,#0c141c 55%,#17222d 100%)}
+:root[data-mode=dark]:not([data-wx=clear]) #stage::before{opacity:.25}
+[data-view]:not([data-view=ov]) #globe{filter:blur(3px) brightness(.8);transform:scale(1.08)}
+#globe canvas{cursor:grab}
+#wx{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity 1.5s;overflow:hidden}
+:root:not([data-wx=clear]) #wx{opacity:1}
+#wx .cl{position:absolute;left:0;border-radius:50%;filter:blur(38px);background:rgba(255,255,255,.6);animation:drift linear infinite}
+:root[data-mode=dark] #wx .cl{background:rgba(150,170,180,.14)}
+:root[data-wx=rain] #wx .cl,:root[data-wx=storm] #wx .cl{background:rgba(120,135,148,.45)}
+:root[data-mode=dark][data-wx=rain] #wx .cl,:root[data-mode=dark][data-wx=storm] #wx .cl{background:rgba(110,125,140,.16)}
+:root[data-wx=dust] #wx .cl{background:rgba(215,180,120,.4)}
+:root[data-wx=dust] #wx{background:rgba(205,165,105,.16)}
+:root[data-wx=fog] #wx{background:rgba(230,235,235,.22)}
+@keyframes drift{from{transform:translateX(-40vw)}to{transform:translateX(140vw)}}
+#rain{position:absolute;inset:0;width:100%;height:100%}
+#flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+#load{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;color:var(--mut);font-size:14px;transition:opacity .6s}
+.float-tooltip-kap{background:var(--glass)!important;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--line);color:var(--ink)!important;border-radius:12px!important;padding:8px 12px!important;font:13px/1.45 Manrope,sans-serif!important;box-shadow:var(--sh)}
+.float-tooltip-kap b{font-size:14px}.float-tooltip-kap span{color:var(--gold);font-weight:700}
+#ui{position:absolute;inset:0;pointer-events:none}
+</style>
+<div id="stage"><div id="globe"></div><div id="wx"><canvas id="rain"></canvas><div id="flash"></div></div></div>
+<div id="load">Loading the globe…</div>
+
+<div id="ui">
+<style>
+#top{position:absolute;top:16px;left:16px;right:16px;display:flex;align-items:center;gap:10px;padding:10px 12px 10px 18px;border-radius:20px}
+.logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:19px;margin-right:6px}
+.logo svg{width:30px;height:30px}
+.hi{font-size:14px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hi b{color:var(--ink);font-weight:600}
+.sp{flex:1}
+.srch{position:relative;width:250px;flex:none}
+.srch input{width:100%;height:42px;border-radius:14px;border:1px solid var(--line);background:var(--glass2);padding:0 14px 0 38px;font-size:14px}
+.srch input::placeholder{color:var(--mut)}
+.srch svg{position:absolute;left:12px;top:12px;width:18px;height:18px;opacity:.6}
+.chip{height:42px;display:flex;align-items:center;gap:8px;padding:0 14px;border-radius:14px;border:1px solid var(--line);background:var(--glass2);font-size:14px;font-weight:600;white-space:nowrap;flex:none}
+.chip svg{width:17px;height:17px;flex:none}
+.chip.gold{background:var(--gold);color:#16120a;border-color:transparent}
+.chip[disabled]{opacity:.6;cursor:progress}
+.live{width:8px;height:8px;border-radius:50%;background:var(--mut)}
+.live.on{background:var(--up);box-shadow:0 0 0 0 var(--up);animation:pulse 2s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--up) 60%,transparent)}100%{box-shadow:0 0 0 10px transparent}}
+.spin{animation:sp 1s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
+</style>
+<header id="top" class="g w" style="transition-delay:.05s">
+  <div class="logo"><svg viewBox="0 0 32 32" fill="none"><circle cx="16" cy="16" r="13" stroke="var(--gold)" stroke-width="2.2"/><ellipse cx="16" cy="16" rx="6" ry="13" stroke="var(--gold)" stroke-width="1.6"/><path d="M3.5 12h25M3.5 20h25" stroke="var(--gold)" stroke-width="1.4"/><circle cx="21" cy="11" r="2.2" fill="var(--gold)"/></svg>Atlas</div>
+  <div class="hi"><span id="greet">Welcome back</span> · <b id="co"></b> · <span id="asof"></span></div>
+  <div class="sp"></div>
+  <label class="srch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q" list="clist" placeholder="Find a country…" autocomplete="off" aria-label="Find a country"><datalist id="clist"></datalist></label>
+  <div class="chip" id="clock"></div>
+  <button class="chip" id="mode" aria-label="Change the weather look"></button>
+  <button class="chip" id="ref"><span class="live" id="dot"></span><span id="reft">Live prices</span></button>
+  <button class="chip gold" id="imp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 15V4m0 0L8 8m4-4 4 4M5 20h14"/></svg>Upload Excel</button>
+  <input type="file" id="file" accept=".xlsx,.xls,.xlsm" hidden>
+</header>
+
+<style>
+#nav{position:absolute;left:16px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:6px;padding:10px;border-radius:24px}
+.in #nav{transform:translateY(-50%)}
+#nav button{width:66px;padding:10px 0 8px;border:0;border-radius:16px;background:none;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:13px;font-weight:600;color:var(--mut);transition:background .3s,color .3s}
+#nav button svg{width:22px;height:22px}
+#nav button:hover{color:var(--ink);background:var(--glass2)}
+#nav button.on{background:var(--gold);color:#16120a;box-shadow:0 0 24px var(--gold2)}
+</style>
+<nav id="nav" class="g w" style="transition-delay:.15s" aria-label="Views"></nav>
+
+<style>
+.vw{transition:opacity .5s,transform .6s cubic-bezier(.2,.8,.2,1)}
+[data-view]:not([data-view=ov]) #ov{opacity:0;transform:scale(.98);pointer-events:none}
+[data-view]:not([data-view=ov]) #ov *{pointer-events:none}
+#hero{position:absolute;left:106px;top:96px;width:430px;padding:20px 22px 18px}
+.big{font-size:44px;font-weight:800;letter-spacing:-.03em;line-height:1.05;margin:4px 0 10px}
+.split{display:flex;height:10px;border-radius:10px;overflow:hidden;margin:14px 0 8px;gap:3px}
+.split i{display:block;height:100%;border-radius:10px;width:0;transition:width 1.2s cubic-bezier(.2,.8,.2,1)}
+.lgd{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 14px}
+.lgd div{display:flex;align-items:center;gap:8px;font-size:13px}
+.lgd i{width:10px;height:10px;border-radius:3px;flex:none}
+.lgd b{margin-left:auto;font-weight:700}
+.kv{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:14px}
+.kv div{border:1px solid var(--line);background:var(--glass2);border-radius:14px;padding:9px 11px}
+.kv b{display:block;font-size:16px;font-weight:800;margin-top:1px;white-space:nowrap}
+.note{font-size:13px;color:var(--mut);margin-top:10px}
+</style>
+<div id="ov" class="vw">
+<section id="hero" class="g w" style="transition-delay:.25s">
+  <div class="lbl">Total portfolio · QAR</div>
+  <div class="big" id="tv"></div>
+  <div class="row"><span class="badge" id="tchg"></span><span class="sub" id="tchgs"></span></div>
+  <div class="split" id="split"></div>
+  <div class="lgd" id="lgd"></div>
+  <div class="kv" id="kv"></div>
+  <div class="note" id="hnote"></div>
+</section>
+
+<style>
+#side{position:absolute;right:16px;top:448px;bottom:16px;width:370px;display:flex;flex-direction:column;padding:20px;overflow:hidden}
+#side h2{margin:0;font-size:20px;font-weight:800}
+.sc{overflow:auto;margin:14px -8px 0;padding:0 8px;flex:1;scrollbar-width:thin}
+.ins{border:1px solid var(--line);background:var(--glass2);border-radius:16px;padding:12px 14px;margin-bottom:10px}
+.tag{display:inline-block;font-size:13px;font-weight:700;padding:2px 9px;border-radius:999px;background:var(--gold2);color:var(--gold)}
+.ins p{margin:8px 0 0;font-size:14px}
+.ins .sub{margin-top:4px}
+.hint{display:flex;gap:10px;align-items:center;font-size:13px;color:var(--mut);padding:12px 14px;border-radius:16px;border:1px dashed var(--line);margin-bottom:12px}
+.hint svg{flex:none;width:22px;height:22px;color:var(--gold)}
+.ch{display:flex;align-items:center;gap:10px}
+.code{width:42px;height:42px;border-radius:13px;display:grid;place-items:center;font-weight:800;font-size:14px;background:var(--gold);color:#16120a;box-shadow:0 0 22px var(--gold2);flex:none}
+.x{margin-left:auto;width:36px;height:36px;border-radius:12px;border:1px solid var(--line);background:var(--glass2);font-size:18px;line-height:1;flex:none}
+.cv{font-size:34px;font-weight:800;letter-spacing:-.03em;margin:14px 0 4px}
+.share{height:8px;border-radius:8px;background:var(--glass2);border:1px solid var(--line);overflow:hidden;margin:8px 0 4px}
+.share i{display:block;height:100%;background:var(--gold);border-radius:8px;width:0;transition:width 1s cubic-bezier(.2,.8,.2,1)}
+.pos{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:10px 0;border-top:1px solid var(--line)}
+.pos .n{font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pos .v{font-weight:700;text-align:right;font-size:14px}
+.pos .t{font-size:13px;color:var(--mut)}
+.pos .r{font-size:13px;font-weight:700;text-align:right}
+.sec{margin:16px 0 2px;font-size:13px;font-weight:700;color:var(--mut)}
+.empty{color:var(--mut);font-size:14px;padding:20px 0}
+.rt{display:inline-block;font-size:13px;font-weight:800;padding:1px 8px;border-radius:7px;color:#0e1410}
+</style>
+<style>
+#lp{position:absolute;right:16px;top:96px;height:340px;width:370px;padding:16px 16px 10px;display:flex;flex-direction:column}
+#lp h2{margin:0;font-size:17px;font-weight:800;display:flex;align-items:center;gap:8px}
+#lp h2 .sub{font-weight:500;margin-left:auto}
+.lpr{width:34px;height:34px;border-radius:11px;border:1px solid var(--line);background:var(--glass2);display:grid;place-items:center;flex:none}
+.lpr svg{width:16px;height:16px}
+.lpl{flex:1;overflow:auto;margin:10px -6px 0;padding:0 6px;scrollbar-width:thin}
+.lq{display:grid;grid-template-columns:48px minmax(0,1fr) 58px 66px 62px;gap:0 8px;align-items:center;padding:6px;border-radius:10px;font-size:13px}
+.lq:hover{background:var(--glass2)}
+.lq .k{font-weight:800;color:var(--gold)}
+.lq .n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--mut)}
+.lq .p{text-align:right;font-weight:800;font-size:14px;white-space:nowrap}
+.lq .d{text-align:right;font-weight:700}
+.lq svg{width:58px;height:20px;display:block}
+.lq.fl{animation:fl 1.6s}
+@keyframes fl{0%{background:var(--gold2)}100%{background:transparent}}
+.lpf{display:flex;justify-content:space-between;font-size:13px;color:var(--mut);padding-top:8px;border-top:1px solid var(--line);margin-top:6px}
+</style>
+<section id="lp" class="g w" style="transition-delay:.3s"></section>
+<aside id="side" class="g w" style="transition-delay:.35s"></aside>
+
+<style>
+#dock{position:absolute;left:106px;right:402px;bottom:16px;display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.2fr) minmax(0,1.1fr);gap:14px}
+#dock>section{padding:16px 18px;height:236px;display:flex;flex-direction:column;overflow:hidden}
+#dock h3{margin:0 0 8px;font-size:15px;font-weight:700;display:flex;align-items:center;gap:8px;white-space:nowrap}
+#dock h3 .sub{margin-left:auto;font-weight:500}
+.al{display:flex;align-items:center;gap:14px;flex:1}
+#ring{width:112px;height:112px;flex:none}.lg .sub{white-space:nowrap}
+#ring circle{fill:none;stroke-width:14;transition:stroke-dasharray 1.4s cubic-bezier(.2,.8,.2,1)}
+.lg{flex:1;display:flex;flex-direction:column;gap:4px}
+.lg button{display:grid;grid-template-columns:10px auto auto;justify-content:start;align-items:center;gap:8px;border:0;background:none;padding:6px;border-radius:10px;text-align:left;font-size:13px}
+.lg button:hover,.lg button.on{background:var(--glass2)}
+.lg i{width:10px;height:10px;border-radius:3px}.lg b{margin-left:4px}@media(max-width:1400px){.lg .sub{display:none}#ring{width:96px;height:96px}}
+.lg .sub{grid-column:2/4;margin-top:-4px}
+.hb{display:flex;flex-direction:column;gap:7px;flex:1;overflow:auto;scrollbar-width:none}
+.hb div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 10px;font-size:13px}
+.hb span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hb b{font-weight:700}
+.hb em{grid-column:1/3;height:5px;border-radius:5px;background:var(--glass2);overflow:hidden}
+.hb em i{display:block;height:100%;border-radius:5px;background:var(--gold);width:0;transition:width 1.2s cubic-bezier(.2,.8,.2,1)}
+.mv{display:flex;flex-direction:column;gap:2px;flex:1;overflow:auto;scrollbar-width:none}
+.mv button{display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:0 10px;align-items:center;border:0;background:none;padding:5px 6px;border-radius:10px;text-align:left}
+.mv button:hover{background:var(--glass2)}
+.mv .k{font-size:13px;font-weight:800;color:var(--gold)}
+.mv .n{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mv .r{font-size:13px;font-weight:800;text-align:right}
+</style>
+<div id="dock">
+  <section class="g w" style="transition-delay:.45s"><h3>Allocation <span class="sub">click to filter the globe</span></h3><div class="al"><svg id="ring" viewBox="0 0 140 140"></svg><div class="lg" id="lg"></div></div></section>
+  <section class="g w" style="transition-delay:.55s"><h3>Shares by industry <span class="sub" id="indn"></span></h3><div class="hb" id="ind"></div></section>
+  <section class="g w" style="transition-delay:.65s"><h3>Unrealized P/L <span class="sub">shares, vs cost</span></h3><div class="mv" id="mov"></div></section>
+</div>
+</div>
+
+<style>
+#panel{position:absolute;left:106px;right:16px;top:96px;bottom:16px;padding:22px 24px;display:flex;flex-direction:column;opacity:0;transform:translateY(20px) scale(.98);pointer-events:none!important;transition:opacity .5s,transform .6s cubic-bezier(.2,.8,.2,1)}
+[data-view]:not([data-view=ov]) #panel{opacity:1;transform:none;pointer-events:auto!important}
+#panel h2{margin:0;font-size:26px;font-weight:800;letter-spacing:-.01em}
+.ph{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap}
+.stats{display:flex;gap:10px;margin-left:auto;flex-wrap:wrap}
+.stat{border:1px solid var(--line);background:var(--glass2);border-radius:14px;padding:8px 14px;min-width:120px}
+.stat b{display:block;font-size:18px;font-weight:800;white-space:nowrap}
+.tools{display:flex;gap:8px;align-items:center;margin:16px 0 10px;flex-wrap:wrap}
+.tools input{height:40px;width:260px;border-radius:12px;border:1px solid var(--line);background:var(--glass2);padding:0 12px;font-size:14px}
+.fch{height:34px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:none;font-size:13px;font-weight:600;color:var(--mut)}
+.fch.on{background:var(--gold);color:#16120a;border-color:transparent}
+.tw{flex:1;overflow:auto;border-radius:14px;border:1px solid var(--line);scrollbar-width:thin}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{position:sticky;top:0;background:var(--glass);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);text-align:left;font-size:13px;font-weight:700;color:var(--mut);padding:10px 12px;white-space:nowrap;cursor:pointer;user-select:none;z-index:1}
+th.n,td.n{text-align:right}
+th:hover{color:var(--ink)}
+th.s::after{content:" ↓";color:var(--gold)}th.s.a::after{content:" ↑"}
+td{padding:9px 12px;border-top:1px solid var(--line);white-space:nowrap}
+td.nm{white-space:normal;min-width:220px}
+td.nm small{display:block;font-size:13px;color:var(--mut)}
+tbody tr{transition:background .2s;animation:rin .5s backwards}
+tbody tr:hover{background:var(--glass2)}
+@keyframes rin{from{opacity:0;transform:translateY(6px)}}
+tfoot td{font-weight:800;position:sticky;bottom:0;background:var(--glass);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
+.lv{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--up);margin-right:6px;vertical-align:middle;box-shadow:0 0 8px var(--up)}
+.cg{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:14px;flex:1;overflow:auto;margin-top:16px;align-content:start;scrollbar-width:thin}
+.card{border:1px solid var(--line);background:var(--glass2);border-radius:18px;padding:16px 18px}
+.card h3{margin:0 0 10px;font-size:15px;font-weight:700}
+.ladder div{display:grid;grid-template-columns:64px minmax(0,1fr) 110px;gap:10px;align-items:center;font-size:13px;padding:3px 0}
+.ladder em{height:16px;border-radius:6px;background:var(--glass2);overflow:hidden}
+.ladder em i{display:block;height:100%;border-radius:6px;width:0;transition:width 1.2s cubic-bezier(.2,.8,.2,1)}
+.ladder .z{opacity:.35}
+.mat{display:flex;align-items:flex-end;gap:10px;height:170px;padding-top:24px}
+.mat div{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;height:100%;justify-content:flex-end;font-size:13px}
+.mat i{width:70%;border-radius:8px 8px 4px 4px;background:linear-gradient(180deg,var(--gold),color-mix(in srgb,var(--gold) 25%,transparent));height:0;transition:height 1.2s cubic-bezier(.2,.8,.2,1);box-shadow:0 0 18px var(--gold2)}
+.mat b{font-size:13px}
+</style>
+<section id="panel" class="g"></section>
+
+<style>
+#toast{position:absolute;left:50%;bottom:28px;transform:translate(-50%,30px);opacity:0;padding:12px 18px;border-radius:14px;font-size:14px;transition:opacity .4s,transform .4s;max-width:640px;z-index:4}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+#toast a{color:var(--gold)}
+</style>
+<div id="toast" class="g" role="status"></div>
+</div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/globe.gl@2.46.1/dist/globe.gl.min.js"></script>
+<script>
+{
+const DEFAULT={"company":"Doha Insurance Company","asof":"30 Sep 2026","shares":[{"isin":"QA0006929895","code":"QNBK","name":"QATAR NATIONAL BANK","qty":10,"avg":11.476959362157492,"cost":114.76959362157493,"price":15.51,"mv":155.1,"ind":"Banks and Financial services","country":"Qatar"},{"isin":"QA0007227752","code":"CBQK","name":"THE COMMERCIALBANK OF QATAR","qty":10,"avg":6.232448250523227,"cost":62.32448250523227,"price":4.046,"mv":40.46,"ind":"Banks and Financial services","country":"Qatar"},{"isin":"QA0006929770","code":"DHBK","name":"DOHA BANK","qty":10,"avg":3.9350618535087722,"cost":39.35061853508772,"price":2.4,"mv":24,"ind":"Banks and Financial services","country":"Qatar"},{"isin":"QA0001200748","code":"ABQK","name":"AL AHLI BANK","qty":10,"avg":2.6464985181794103,"cost":26.464985181794102,"price":3.889,"mv":38.89,"ind":"Banks and Financial services","country":"Qatar"},{"isin":"QA000A0M8VM3","code":"MARK","name":"Rayan Bank","qty":10,"avg":3.5144320673022773,"cost":35.144320673022776,"price":1.88,"mv":18.799999999999997,"ind":"Banks and Financial services","country":"Qatar"},{"isin":"QA0006929838","code":"QATI","name":"QATAR INSURANCE CO.","qty":10,"avg":3.2685617777777773,"cost":32.68561777777777,"price":2.02,"mv":20.2,"ind":"Insurance","country":"Qatar"},{"isin":"QA0006929820","code":"QGRI","name":"Qatar General Insurance Co.","qty":10,"avg":3.406094457327302,"cost":34.06094457327302,"price":2.207,"mv":22.07,"ind":"Insurance","country":"Qatar"},{"isin":"QA0007227695","code":"QNNS","name":"Qatar National Navigation Co.","qty":10,"avg":4.7491021,"cost":47.491021,"price":9.68,"mv":96.8,"ind":"Transportation","country":"Qatar"},{"isin":"QA0007227687","code":"QNCD","name":"National Cement Co","qty":10,"avg":8.09967247830448,"cost":80.99672478304481,"price":2.424,"mv":24.24,"ind":"Industrials","country":"Qatar"},{"isin":"QA0001200771","code":"QFLS","name":"Qatar Fuel Co.","qty":10,"avg":13.321669369622144,"cost":133.21669369622145,"price":11.81,"mv":118.10000000000001,"ind":"Industrials","country":"Qatar"},{"isin":"QA0007227745","code":"SIIS","name":"Salam International Investment Co.","qty":10,"avg":0.827699817657526,"cost":8.27699817657526,"price":0.726,"mv":7.26,"ind":"Customer Goods & Services","country":"Qatar"},{"isin":"QA000A0KD6L1","code":"QGTS","name":"Naqilat","qty":10,"avg":2.481777299382713,"cost":24.81777299382713,"price":3.999,"mv":39.99,"ind":"Transportation","country":"Qatar"},{"isin":"QA000A0Q6LH4","code":"GISS","name":"Gulf International Services","qty":10,"avg":4.739371305454545,"cost":47.39371305454546,"price":1.619,"mv":16.19,"ind":"Industrials","country":"Qatar"},{"isin":"QA000A0Q5NE9","code":"VFQS","name":"Vodafone Qatar","qty":10,"avg":2.3626321788617806,"cost":23.626321788617805,"price":2.372,"mv":23.72,"ind":"Telecomunication","country":"Qatar"},{"isin":"QA000A0KD6M9","code":"UDCD","name":"United Developments Co.","qty":10,"avg":1.90501922195122,"cost":19.0501922195122,"price":0.755,"mv":7.55,"ind":"Real Estate","country":"Qatar"},{"isin":"QA0006929812","code":"QEWS","name":"Qatar Electricity & Water","qty":10,"avg":16.50652380952381,"cost":165.0652380952381,"price":13.3,"mv":133,"ind":"Industrials","country":"Qatar"},{"isin":"QA0007227737","code":"ORDS","name":"Ooredoo","qty":10,"avg":10.379240999999999,"cost":103.79240999999999,"price":11.8,"mv":118,"ind":"Telecomunication","country":"Qatar"},{"isin":"QA000A0KD6K3","code":"IQCD","name":"Qatar Industries Co.","qty":10,"avg":15.14945262113521,"cost":151.49452621135208,"price":9.47,"mv":94.7,"ind":"Industrials","country":"Qatar"},{"isin":"QA000A0YDSW8","code":"MERS","name":"Al Meera","qty":10,"avg":12.915732194174758,"cost":129.15732194174757,"price":13.01,"mv":130.1,"ind":"Customer Goods & Services","country":"Qatar"},{"isin":"QA000A0KD6Q0","code":"NLCS","name":"National Leasing","qty":10,"avg":3.4777904200000003,"cost":34.7779042,"price":0.65,"mv":6.5,"ind":"Banks and Financial services","country":"Qatar"},{"isin":"QA000A0NA0T7","code":"QIGD","name":"Qatari Investors Group","qty":10,"avg":4.63438983333333,"cost":46.3438983333333,"price":1.73,"mv":17.3,"ind":"Industrials","country":"Qatar"},{"isin":"QA0006929788","code":"ZHCD","name":"Zad Holding Co.","qty":10,"avg":4.550260474406077,"cost":45.50260474406077,"price":10.48,"mv":104.80000000000001,"ind":"Customer Goods & Services","country":"Qatar"},{"isin":"QA000VSUG130","code":"MPHC","name":"Mesaieed Petrochemical Holding Co.","qty":10,"avg":2.7394124559322,"cost":27.394124559322,"price":1.03,"mv":10.3,"ind":"Industrials","country":"Qatar"},{"isin":"QA000A0KD6H9","code":"GWCS","name":"Gulf Warehousing Co. Shares","qty":10,"avg":5.415649653631285,"cost":54.15649653631285,"price":2.23,"mv":22.3,"ind":"Transportation","country":"Qatar"},{"isin":"QA0006929853","code":"QIBK","name":"Qatar Islamic Bank - Shares","qty":10,"avg":21.5,"cost":215,"price":20.4,"mv":204,"ind":"Banks and Financial services","country":"Qatar"}],"bonds":[{"isin":"XS1577964536","name":"Omgrid Funding Ltd 5.196% 15/05/2027 (HSBC)","issuer":"Oman Electricity Transmission Company","country":"Oman","nominal":10,"ccy":"USD","cost":0.0,"mv":36.4,"atNom":true,"rating":"Ba1","agency":"Moodys","mat":"2027-05-15","cpn":5.196,"ig":false,"qcb":5,"sector":"Industrial","cust":"HSBC Private banking"},{"isin":"XS1807174393","name":"State Of Qatar 4.5% 23/04/2028 (HSBC)","issuer":"State of Qatar","country":"Qatar","nominal":10,"ccy":"USD","cost":0.0,"mv":36.4,"atNom":true,"rating":"Aa2","agency":"Moodys","mat":"2028-04-23","cpn":4.5,"ig":true,"qcb":2,"sector":"Sovereign","cust":"HSBC Private banking"},{"isin":"XS1959337749","name":"USD 4.817 % State of Qatar 14.03.2049 (HSBC)","issuer":"State of Qatar","country":"Qatar","nominal":10,"ccy":"USD","cost":0.0,"mv":36.4,"atNom":true,"rating":"Aa2","agency":"Moodys","mat":"2049-03-14","cpn":4.817,"ig":true,"qcb":2,"sector":"Sovereign","cust":"HSBC Private banking"},{"isin":"USU07265AR98","name":"USD 4.2% Bayer US finance II 15.07.2034 (HSBC)","issuer":"Bayer US","country":"USA","nominal":10,"ccy":"USD","cost":0.0,"mv":36.4,"atNom":true,"rating":"Baa2","agency":"Moodys","mat":"2034-07-15","cpn":4.2,"ig":true,"qcb":4,"sector":"Customer goods & Services","cust":"HSBC Private banking"}]};
+const FX={QAR:1,USD:3.64,EUR:3.95,GBP:4.6};
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nf=(d)=>new Intl.NumberFormat('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+const dp=v=>Math.abs(v)<1e5?2:0;
+const money=v=>'QAR '+nf(dp(v)).format(v);
+const moneyC=v=>{const s=nf(2).format(v),i=s.lastIndexOf('.');return esc(s.slice(0,i))+'<span class="c">'+esc(s.slice(i))+'</span>'};
+const short=v=>{const a=Math.abs(v),s=v<0?'-':'';return s+(a>=1e9?(a/1e9).toFixed(2)+'B':a>=1e6?(a/1e6).toFixed(2)+'M':a>=1e4?(a/1e3).toFixed(1)+'K':nf(a<100?2:0).format(a))};
+const pct=(v,d=1)=>isFinite(v)?(v>=0?'+':'')+v.toFixed(d)+'%':'—';
+const cls=v=>v>=0?'up':'dn';
+const tc=s=>s&&s===s.toUpperCase()?s.toLowerCase().replace(/\b\w/g,c=>c.toUpperCase()).replace(/\bCo\b/g,'Co'):s||'';
+const toast=(h,ms=5000)=>{const t=$('#toast');t.innerHTML=h;t.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('on'),ms)};
+const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+
+/* ---------- ratings ---------- */
+const M=['Aaa','Aa1','Aa2','Aa3','A1','A2','A3','Baa1','Baa2','Baa3','Ba1','Ba2','Ba3','B1','B2','B3','Caa1','Caa2','Caa3','Ca','C'];
+const S=['AAA','AA+','AA','AA-','A+','A','A-','BBB+','BBB','BBB-','BB+','BB','BB-','B+','B','B-','CCC+','CCC','CCC-','CC','C'];
+const notch=r=>{if(!r)return null;r=String(r).trim();let i=M.findIndex(x=>x.toLowerCase()===r.toLowerCase());if(i<0)i=S.indexOf(r.toUpperCase());return i<0?null:i};
+const rcol=n=>n==null?'var(--mut)':n<=3?'#46d68a':n<=6?'#9fd36a':n<=9?'#e6b85c':n<=12?'#f0904a':'#ff6b5e';
+const rbadge=b=>`<span class="rt" style="background:${rcol(notch(b.rating))}">${esc(b.rating||'NR')}</span>`;
+const isIG=b=>b.ig!=null?b.ig:(notch(b.rating)??99)<=9;
+const yrs=b=>b.mat?(new Date(b.mat+'T00:00:00')-new Date())/3.15576e10:null;
+
+/* ---------- data ---------- */
+const NAME={'usa':'United States of America','us':'United States of America','united states':'United States of America','uk':'United Kingdom','u.k.':'United Kingdom','uae':'United Arab Emirates','ksa':'Saudi Arabia','korea':'South Korea','holland':'Netherlands'};
+const ISO={'United States of America':'US','United Kingdom':'GB','Germany':'DE','France':'FR','Spain':'ES','Italy':'IT','Switzerland':'CH','Netherlands':'NL','Japan':'JP','China':'CN','South Korea':'KR','India':'IN','Qatar':'QA','United Arab Emirates':'AE','Saudi Arabia':'SA','Egypt':'EG','Canada':'CA','Mexico':'MX','Brazil':'BR','Australia':'AU','Kuwait':'KW','Oman':'OM','Bahrain':'BH','Turkey':'TR','Jordan':'JO','Indonesia':'ID','Malaysia':'MY'};
+const nice=n=>n==='United States of America'?'United States':n;
+const code=n=>ISO[n]||String(n).replace(/[^A-Za-z]/g,'').slice(0,2).toUpperCase();
+let D=null,live=store.get('atlas-live')||{},names=new Map(),agg={},T={},world=null;
+const st={mode:({light:'day',dark:'night'})[store.get('atlas-mode')]||store.get('atlas-mode')||'auto',view:'ov',filter:'All',sel:null,hover:null,sort:{s:['mv',-1],b:['mv',-1]},q:'',ind:'All'};
+const cty=c=>{c=String(c||'').trim();return NAME[c.toLowerCase()]||[...names.keys()].find(n=>n.toLowerCase()===c.toLowerCase())||c};
+const px=s=>live[s.code]?.p??s.price;
+const smv=s=>(s.qty!=null&&px(s)!=null)?s.qty*px(s):s.mv||0;
+
+function compute(){
+  agg={};
+  const add=(c,k,v,item)=>{const a=agg[c]??={name:c,total:0,Shares:0,Bonds:0,shares:[],bonds:[]};a.total+=v;a[k]+=v;a[k.toLowerCase()].push(item)};
+  D.shares.forEach(s=>add(cty(s.country),'Shares',smv(s),s));
+  D.bonds.forEach(b=>add(cty(b.country),'Bonds',b.mv||0,b));
+  const sh=D.shares.reduce((a,s)=>a+smv(s),0),bd=D.bonds.reduce((a,b)=>a+(b.mv||0),0),cost=D.shares.reduce((a,s)=>a+(s.cost||0),0),stm=D.shares.reduce((a,s)=>a+(s.mv??(s.qty*s.price)),0);
+  T={sh,bd,total:sh+bd,cost,pl:sh-cost,stm,chg:sh-stm,nLive:D.shares.filter(s=>live[s.code]).length};
+}
+const valOf=a=>!a?0:st.filter==='All'?a.total:a[st.filter];
+
+/* ---------- overview ---------- */
+function count(el,to,fmt,ms=1500){const t0=performance.now(),go=t=>{const k=Math.min(1,(t-t0)/ms);el.innerHTML=fmt(to*(1-(1-k)**3));if(k<1)requestAnimationFrame(go)};matchMedia('(prefers-reduced-motion:reduce)').matches?el.innerHTML=fmt(to):requestAnimationFrame(go)}
+const later=f=>requestAnimationFrame(()=>requestAnimationFrame(f));
+function hero(){
+  count($('#tv'),T.total,moneyC);
+  const c=T.stm?T.chg/T.stm*100:0;
+  $('#tchg').className='badge '+cls(c);$('#tchg').textContent=(c>=0?'▲ ':'▼ ')+pct(c,2)+' shares';
+  $('#tchgs').textContent=T.nLive?`${T.chg>=0?'+':''}${money(T.chg)} since the ${D.asof} statement`:`Statement prices of ${D.asof} · press Live prices to update`;
+  const parts=[['Shares',T.sh,'--s1'],['Bonds',T.bd,'--s2']];
+  $('#split').innerHTML=parts.map(p=>`<i style="background:var(${p[2]})" data-w="${p[1]/T.total*100}"></i>`).join('');
+  $('#lgd').innerHTML=parts.map(p=>`<div><i style="background:var(${p[2]})"></i>${p[0]} <b>${short(p[1])}</b></div>`).join('');
+  later(()=>$('#split').querySelectorAll('i').forEach(i=>i.style.width=i.dataset.w+'%'));
+  const ig=D.bonds.filter(isIG).reduce((a,b)=>a+b.mv,0);
+  $('#kv').innerHTML=`<div><span class="lbl">Unrealized P/L</span><b class="${cls(T.pl)}">${T.pl>=0?'+':''}${short(T.pl)}</b></div><div><span class="lbl">Investment grade</span><b>${T.bd?(ig/T.bd*100).toFixed(0)+'%':'—'}</b></div><div><span class="lbl">Holdings</span><b>${D.shares.length+D.bonds.length}</b></div>`;
+  const nom=D.bonds.filter(b=>b.atNom).length;
+  $('#hnote').textContent=nom?`${nom} bond${nom>1?'s have':' has'} no market value in the file, so ${nom>1?'they are':'it is'} shown at nominal (USD at ${FX.USD}).`:'';
+  $('#co').textContent=D.company;$('#asof').textContent='Statement '+D.asof;
+}
+function ring(){
+  const P=[['Shares',T.sh,'--s1'],['Bonds',T.bd,'--s2']],C=2*Math.PI*54;let off=0;
+  $('#ring').innerHTML=`<circle cx="70" cy="70" r="54" stroke="var(--glass2)"/>`+P.map(([k,v,c])=>{const L=v/T.total*C,s=`<circle cx="70" cy="70" r="54" stroke="var(${c})" stroke-linecap="round" transform="rotate(-90 70 70)" stroke-dasharray="0 ${C}" stroke-dashoffset="${-off}" data-d="${Math.max(0,L-3)} ${C}" opacity="${st.filter==='All'||st.filter===k?1:.25}"/>`;off+=L;return s}).join('')+
+  `<text x="70" y="66" text-anchor="middle" font-size="13" fill="var(--mut)">${st.filter==='All'?'Total':st.filter}</text><text x="70" y="87" text-anchor="middle" font-size="18" font-weight="800" fill="var(--ink)">${short(st.filter==='All'?T.total:st.filter==='Shares'?T.sh:T.bd)}</text>`;
+  later(()=>$('#ring').querySelectorAll('[data-d]').forEach(c=>c.setAttribute('stroke-dasharray',c.dataset.d)));
+  $('#lg').innerHTML=P.map(([k,v,c])=>`<button data-f="${k}" class="${st.filter===k?'on':''}"><i style="background:var(${c})"></i><span>${k}</span><b>${(v/T.total*100).toFixed(0)}%</b><span class="sub">${money(v)}</span></button>`).join('');
+}
+$('#lg').onclick=e=>{const b=e.target.closest('button');if(!b)return;st.filter=st.filter===b.dataset.f?'All':b.dataset.f;ring();paint()};
+function industries(){
+  const m={};D.shares.forEach(s=>m[s.ind||'Other']=(m[s.ind||'Other']||0)+smv(s));
+  const l=Object.entries(m).sort((a,b)=>b[1]-a[1]),mx=l[0]?.[1]||1;
+  $('#indn').textContent=l.length+' industries';
+  $('#ind').innerHTML=l.map(([k,v])=>`<div><span>${esc(k)}</span><b>${(v/T.sh*100).toFixed(1)}%</b><em><i data-w="${v/mx*100}"></i></em></div>`).join('');
+  later(()=>$('#ind').querySelectorAll('i').forEach(i=>i.style.width=i.dataset.w+'%'));
+}
+function movers(){
+  const l=D.shares.map(s=>({s,r:s.cost?(smv(s)/s.cost-1)*100:0})).sort((a,b)=>b.r-a.r);
+  const pick=[...l.slice(0,3),...l.slice(-3).reverse()];
+  $('#mov').innerHTML=pick.map(({s,r})=>`<button data-c="${esc(s.code)}"><span class="k">${esc(s.code)}</span><span class="n">${esc(tc(s.name))}</span><span class="r ${cls(r)}">${pct(r)}</span></button>`).join('');
+}
+$('#mov').onclick=e=>{const b=e.target.closest('button');if(b){st.q=b.dataset.c;go('s')}};
+
+function side(){
+  const s=$('#side');
+  if(st.sel){
+    const n=st.sel.properties.name,a=agg[n];
+    let h=`<div class="ch"><span class="code">${esc(code(n))}</span><div><h2>${esc(nice(n))}</h2><div class="sub">${a?`${a.shares.length} shares · ${a.bonds.length} bonds`:'No holdings'}</div></div><button class="x" id="close" aria-label="Close">×</button></div>`;
+    if(!a){s.innerHTML=h+`<div class="empty">No holdings in ${esc(nice(n))}.</div>`;return}
+    h+=`<div class="cv">${moneyC(a.total)}</div><div class="row"><span class="badge" style="color:var(--s1)">Shares ${short(a.Shares)}</span><span class="badge" style="color:var(--s2)">Bonds ${short(a.Bonds)}</span></div>
+    <div class="share"><i data-w="${a.total/T.total*100}"></i></div><div class="sub">${(a.total/T.total*100).toFixed(1)}% of the portfolio</div><div class="sc">`;
+    if(a.bonds.length)h+=`<div class="sec">Bonds</div>`+a.bonds.map(b=>`<div class="pos"><span class="n">${esc(b.name)}</span><span class="v">${money(b.mv)}</span><span class="t">${esc(b.issuer||'')} · ${b.cpn!=null?b.cpn.toFixed(3)+'%':''} · ${esc(b.mat||'')}</span><span class="r">${rbadge(b)}</span></div>`).join('');
+    if(a.shares.length)h+=`<div class="sec">Shares</div>`+[...a.shares].sort((x,y)=>smv(y)-smv(x)).map(x=>{const r=x.cost?(smv(x)/x.cost-1)*100:0;return `<div class="pos"><span class="n">${esc(tc(x.name))}</span><span class="v">${money(smv(x))}</span><span class="t">${esc(x.code)} · ${esc(x.ind||'')}</span><span class="r ${cls(r)}">${pct(r)}</span></div>`}).join('');
+    s.innerHTML=h+'</div>';later(()=>{const i=s.querySelector('.share i');if(i)i.style.width=i.dataset.w+'%'});return;
+  }
+  const big=[...D.shares].sort((a,b)=>smv(b)-smv(a))[0];
+  const rs=D.shares.map(x=>({x,r:x.cost?(smv(x)/x.cost-1)*100:0})).sort((a,b)=>b.r-a.r);
+  const nig=D.bonds.filter(b=>!isIG(b)),near=[...D.bonds].filter(b=>b.mat).sort((a,b)=>a.mat.localeCompare(b.mat))[0];
+  const ind={};D.shares.forEach(x=>ind[x.ind]=(ind[x.ind]||0)+smv(x));const ti=Object.entries(ind).sort((a,b)=>b[1]-a[1])[0];
+  const cpn=T.bd?D.bonds.reduce((a,b)=>a+(b.cpn||0)*b.mv,0)/T.bd:0;
+  const loss=rs.filter(r=>r.r<0).length;
+  const ins=[
+    ['Live prices',T.nLive?`<b>${T.nLive} of ${D.shares.length}</b> shares priced live`:`Share prices are from the <b>${esc(D.asof)}</b> statement`,T.nLive?`Updated ${new Date(Math.max(...Object.values(live).map(l=>l.t))).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}`:'Press Live prices at the top to fetch the latest QSE prices'],
+    ['Largest share',`<b>${esc(tc(big.name))}</b> is ${(smv(big)/T.sh*100).toFixed(1)}% of shares`,`${esc(big.code)} · ${money(smv(big))}`],
+    ['Concentration',`<b>${esc(ti[0])}</b> is ${(ti[1]/T.sh*100).toFixed(0)}% of shares`,'Largest industry exposure'],
+    ['Best vs cost',`<b>${esc(tc(rs[0].x.name))}</b> <b class="up">${pct(rs[0].r)}</b>`,`${loss} of ${rs.length} shares are below cost`],
+    ['Weakest vs cost',`<b>${esc(tc(rs.at(-1).x.name))}</b> <b class="dn">${pct(rs.at(-1).r)}</b>`,`Cost ${money(rs.at(-1).x.cost)} · now ${money(smv(rs.at(-1).x))}`],
+    ['Credit',nig.length?`<b>${nig.length}</b> bond${nig.length>1?'s are':' is'} below investment grade`:'All bonds are investment grade',nig.map(b=>`${esc(b.issuer||b.name)} (${esc(b.rating)})`).join(', ')||`Average coupon ${cpn.toFixed(2)}%`],
+    ['Next maturity',near?`<b>${esc(near.issuer||near.name)}</b> matures ${new Date(near.mat).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})}`:'No maturities',near?`${yrs(near).toFixed(1)} years · ${money(near.mv)}`:'']
+  ];
+  s.innerHTML=`<h2>Insights</h2><div class="sc"><div class="hint"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 11V5a2 2 0 1 1 4 0v5l4.5 1a2 2 0 0 1 1.5 2.3L18 19a2 2 0 0 1-2 1.7h-5.3a2 2 0 0 1-1.6-.8L5.5 15a1.6 1.6 0 0 1 2.4-2.1L9 14"/></svg>Drag to spin the globe, scroll to zoom, click a country to see what you hold there.</div>${ins.map(([t,p,s])=>`<div class="ins"><span class="tag">${t}</span><p>${p}</p><div class="sub">${s}</div></div>`).join('')}</div>`;
+}
+$('#side').onclick=e=>{if(e.target.closest('#close'))select(null)};
+
+function lpw(flash){
+  const el=$('#lp'),n=T.nLive,lt=n?Math.max(...Object.values(live).map(l=>l.t)):0;
+  const rows=[...D.shares].sort((a,b)=>smv(b)-smv(a)).map(s=>{
+    const L=live[s.code],p=px(s),d=s.price?(p/s.price-1)*100:0,h=[s.price,...((L&&L.h)||[]).map(x=>x[1])];
+    let sv;if(h.length>1){const mn=Math.min(...h),mx=Math.max(...h),r=mx-mn||1;sv=`<svg viewBox="0 0 58 20"><polyline fill="none" stroke="var(--${d>=0?'up':'dn'})" stroke-width="1.6" points="${h.map((v,i)=>(i/(h.length-1)*56+1).toFixed(1)+','+(18-(v-mn)/r*16).toFixed(1)).join(' ')}"/></svg>`}
+    else sv=`<svg viewBox="0 0 58 20"><line x1="1" y1="10" x2="57" y2="10" stroke="var(--mut)" stroke-opacity=".4" stroke-dasharray="3 3"/></svg>`;
+    return `<div class="lq${flash&&L&&L.t===lt?' fl':''}" title="${esc(tc(s.name))}"><span class="k">${esc(s.code)}</span><span class="n">${esc(tc(s.name))}</span>${sv}<span class="p">${L?'<span class="lv"></span>':''}${nf(3).format(p)}</span><span class="d ${cls(d)}">${L?pct(d,2):'—'}</span></div>`}).join('');
+  el.innerHTML=`<h2><span class="live${n?' on':''}"></span>Live share prices<span class="sub">QSE · QAR</span><button class="lpr" id="lpr" aria-label="Refresh prices" ${busy?'disabled':''}><svg class="${busy?'spin':''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></svg></button></h2>
+  <div class="lpl">${rows}</div>
+  <div class="lpf"><span>${busy?'Fetching the latest prices…':n?`${n} of ${D.shares.length} live · ${new Date(lt).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}`:`Statement prices · ${esc(D.asof)}`}</span><span>Δ vs statement</span></div>`;
+}
+$('#lp').onclick=e=>{if(e.target.closest('#lpr'))refresh(false)};
+
+/* ---------- views ---------- */
+const VIEWS=[['ov','Overview','<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/>'],['s','Shares','<path d="M4 17l5-5 4 3 7-8"/><path d="M15 7h5v5"/>'],['b','Bonds','<rect x="4" y="5" width="16" height="14" rx="2"/><path d="M8 10h8M8 14h5"/>'],['c','Credit','<path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/>']];
+function nav(){$('#nav').innerHTML=VIEWS.map(([k,l,i])=>`<button data-v="${k}" class="${st.view===k?'on':''}" aria-pressed="${st.view===k}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">${i}</svg>${l}</button>`).join('')}
+$('#nav').onclick=e=>{const b=e.target.closest('button');if(b)go(b.dataset.v)};
+function go(v){st.view=v;$('#app').dataset.view=v;nav();if(v!=='ov')panel();if(world)world.controls().autoRotate=v==='ov'&&!st.sel}
+
+function sortBy(list,key,dir,get){return [...list].sort((a,b)=>{const x=get(a,key),y=get(b,key);return (typeof x==='string'||typeof y==='string'?String(x??'').localeCompare(String(y??'')):(x??-1e18)-(y??-1e18))*dir})}
+function th(cols,k){const [s,d]=st.sort[k];return '<tr>'+cols.map(([key,l,n])=>`<th data-k="${key}" tabindex="0" aria-sort="${s===key?(d>0?'ascending':'descending'):'none'}" class="${n?'n ':''}${s===key?'s'+(d>0?' a':''):''}">${l}</th>`).join('')+'</tr>'}
+function stats(a){return `<div class="stats">${a.map(([l,v,c])=>`<div class="stat"><span class="lbl">${l}</span><b class="${c||''}">${v}</b></div>`).join('')}</div>`}
+
+function panel(){
+  const p=$('#panel'),v=st.view;
+  if(v==='s'){
+    const inds=['All',...new Set(D.shares.map(s=>s.ind||'Other'))];
+    const get=(s,k)=>({code:s.code,name:tc(s.name),ind:s.ind,qty:s.qty,avg:s.avg,px:px(s),chg:s.price?(px(s)/s.price-1)*100:0,mv:smv(s),cost:s.cost,pl:smv(s)-(s.cost||0),plp:s.cost?(smv(s)/s.cost-1)*100:0})[k];
+    let l=D.shares.filter(s=>(st.ind==='All'||s.ind===st.ind)&&(!st.q||(s.code+' '+s.name+' '+s.isin).toLowerCase().includes(st.q.toLowerCase())));
+    l=sortBy(l,st.sort.s[0],st.sort.s[1],get);
+    const sum=f=>l.reduce((a,s)=>a+f(s),0),mv=sum(smv),co=sum(s=>s.cost||0);
+    p.innerHTML=`<div class="ph"><div><h2>Shares</h2><div class="sub">${esc(D.company)} · FVOCI · ${D.shares.length} positions · ${T.nLive?`<span class="lv"></span>${T.nLive} live prices`:'statement prices '+esc(D.asof)}</div></div>${stats([['Market value',money(T.sh)],['Cost',money(T.cost)],['Unrealized P/L',(T.pl>=0?'+':'')+money(T.pl),cls(T.pl)],['Since statement',pct(T.stm?T.chg/T.stm*100:0,2),cls(T.chg)]])}</div>
+    <div class="tools"><input id="sq" placeholder="Search code, name or ISIN" value="${esc(st.q)}" aria-label="Search shares">${inds.map(i=>`<button class="fch ${st.ind===i?'on':''}" data-i="${esc(i)}">${esc(i)}</button>`).join('')}</div>
+    <div class="tw"><table><thead>${th([['code','Code'],['name','Security'],['ind','Industry'],['qty','Shares',1],['avg','Avg cost',1],['px','Price',1],['chg','Δ statement',1],['cost','Cost',1],['mv','Market value',1],['pl','P/L',1],['plp','P/L %',1]],'s')}</thead>
+    <tbody>${l.map((s,i)=>{const g=k=>get(s,k);return `<tr style="animation-delay:${Math.min(i,20)*25}ms"><td><b>${esc(s.code)}</b></td><td class="nm">${esc(g('name'))}<small>${esc(s.isin)}</small></td><td>${esc(s.ind)}</td><td class="n">${nf(0).format(s.qty)}</td><td class="n">${nf(3).format(s.avg)}</td><td class="n">${live[s.code]?'<span class="lv" title="Live"></span>':''}${nf(3).format(g('px'))}</td><td class="n ${cls(g('chg'))}">${pct(g('chg'),2)}</td><td class="n">${nf(2).format(s.cost)}</td><td class="n"><b>${nf(2).format(g('mv'))}</b></td><td class="n ${cls(g('pl'))}">${nf(2).format(g('pl'))}</td><td class="n ${cls(g('plp'))}">${pct(g('plp'))}</td></tr>`}).join('')}</tbody>
+    <tfoot><tr><td colspan="7">Total · ${l.length} shown</td><td class="n">${nf(2).format(co)}</td><td class="n">${nf(2).format(mv)}</td><td class="n ${cls(mv-co)}">${nf(2).format(mv-co)}</td><td class="n ${cls(mv-co)}">${pct(co?(mv/co-1)*100:0)}</td></tr></tfoot></table></div>`;
+    const q=$('#sq');q.oninput=()=>{st.q=q.value;panel();const n=$('#sq');n.focus();n.setSelectionRange(n.value.length,n.value.length)};
+  } else if(v==='b'){
+    const get=(b,k)=>({name:b.name,issuer:b.issuer,country:b.country,rating:notch(b.rating)??99,agency:b.agency,cpn:b.cpn,mat:b.mat,yrs:yrs(b),nominal:b.nominal,mv:b.mv,ig:isIG(b)?0:1,sector:b.sector,qcb:b.qcb})[k];
+    let l=D.bonds.filter(b=>!st.q||(b.name+' '+b.isin+' '+b.issuer+' '+b.country).toLowerCase().includes(st.q.toLowerCase()));
+    l=sortBy(l,st.sort.b[0],st.sort.b[1],get);
+    const cpn=T.bd?D.bonds.reduce((a,b)=>a+(b.cpn||0)*b.mv,0)/T.bd:0,wy=T.bd?D.bonds.reduce((a,b)=>a+(yrs(b)||0)*b.mv,0)/T.bd:0;
+    p.innerHTML=`<div class="ph"><div><h2>Bonds</h2><div class="sub">${esc(D.company)} · FVOCI · ${D.bonds.length} bonds${D.bonds.some(b=>b.atNom)?' · shown at nominal where market value is missing':''}</div></div>${stats([['Value',money(T.bd)],['Avg coupon',cpn.toFixed(2)+'%'],['Avg life',wy.toFixed(1)+' yrs'],['Investment grade',D.bonds.filter(isIG).length+' of '+D.bonds.length]])}</div>
+    <div class="tools"><input id="sq" placeholder="Search name, issuer, ISIN or country" value="${esc(st.q)}" aria-label="Search bonds"></div>
+    <div class="tw"><table><thead>${th([['name','Bond'],['issuer','Issuer'],['country','Country'],['rating','Rating'],['agency','Agency'],['ig','Grade'],['cpn','Coupon',1],['mat','Maturity',1],['yrs','Years left',1],['nominal','Nominal',1],['mv','Value QAR',1],['sector','Sector'],['qcb','QCB',1]],'b')}</thead>
+    <tbody>${l.map((b,i)=>`<tr style="animation-delay:${Math.min(i,20)*25}ms"><td class="nm">${esc(b.name)}<small>${esc(b.isin)}${b.cust?' · '+esc(b.cust):''}</small></td><td>${esc(b.issuer)}</td><td>${esc(b.country)}</td><td>${rbadge(b)}</td><td>${esc(b.agency)}</td><td class="${isIG(b)?'up':'dn'}">${isIG(b)?'Investment':'Non-investment'}</td><td class="n">${b.cpn!=null?b.cpn.toFixed(3)+'%':'—'}</td><td class="n">${esc(b.mat?new Date(b.mat).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}):'—')}</td><td class="n">${yrs(b)!=null?yrs(b).toFixed(1):'—'}</td><td class="n">${nf(0).format(b.nominal||0)} ${esc(b.ccy||'')}</td><td class="n"><b>${nf(2).format(b.mv)}</b>${b.atNom?' <span class="sub">nominal</span>':''}</td><td>${esc(b.sector)}</td><td class="n">${esc(b.qcb??'')}</td></tr>`).join('')}</tbody>
+    <tfoot><tr><td colspan="10">Total · ${l.length} shown</td><td class="n">${nf(2).format(l.reduce((a,b)=>a+b.mv,0))}</td><td colspan="2"></td></tr></tfoot></table></div>`;
+    const q=$('#sq');q.oninput=()=>{st.q=q.value;panel();const n=$('#sq');n.focus();n.setSelectionRange(n.value.length,n.value.length)};
+  } else if(v==='c'){
+    const B=D.bonds,tot=T.bd||1,ig=B.filter(isIG).reduce((a,b)=>a+b.mv,0);
+    const ns=B.map(b=>notch(b.rating)).filter(n=>n!=null),lo=Math.max(0,Math.min(...ns)-1),hi=Math.min(20,Math.max(...ns)+1);
+    const wn=B.reduce((a,b)=>a+(notch(b.rating)??0)*b.mv,0)/tot,avgR=M[Math.round(wn)]+' / '+S[Math.round(wn)];
+    const lad=[];for(let i=lo;i<=hi;i++){const v=B.filter(b=>notch(b.rating)===i).reduce((a,b)=>a+b.mv,0);lad.push([i,v])}
+    const mxl=Math.max(...lad.map(x=>x[1]),1);
+    const bk=[['< 1 yr',0,1],['1–3',1,3],['3–5',3,5],['5–10',5,10],['10–20',10,20],['20+',20,99]].map(([l,a,z])=>[l,B.filter(b=>{const y=yrs(b);return y!=null&&y>=a&&y<z}).reduce((s,b)=>s+b.mv,0)]);
+    const mxb=Math.max(...bk.map(x=>x[1]),1);
+    const grp=k=>{const m={};B.forEach(b=>m[b[k]??'—']=(m[b[k]??'—']||0)+b.mv);return Object.entries(m).sort((a,b)=>b[1]-a[1])};
+    const bars=l=>`<div class="hb">${l.map(([k,v])=>`<div><span>${esc(k)}</span><b>${(v/tot*100).toFixed(0)}% · ${short(v)}</b><em><i data-w="${v/tot*100}"></i></em></div>`).join('')}</div>`;
+    const C=2*Math.PI*54,L=ig/tot*C;
+    p.innerHTML=`<div class="ph"><div><h2>Credit ratings</h2><div class="sub">Bond book by rating, maturity and issuer · Moody's and S&P scales side by side</div></div>${stats([['Average rating',esc(avgR)],['Investment grade',(ig/tot*100).toFixed(0)+'%','up'],['Below IG',((1-ig/tot)*100).toFixed(0)+'%',ig<tot?'dn':''],['Bonds rated',ns.length+' of '+B.length]])}</div>
+    <div class="cg">
+      <div class="card" style="grid-column:span 4"><h3>Investment grade split</h3><div class="al" style="display:flex;align-items:center;gap:16px"><svg viewBox="0 0 140 140" style="width:150px;height:150px;flex:none"><circle cx="70" cy="70" r="54" fill="none" stroke-width="16" stroke="var(--dn)" opacity=".85"/><circle id="igc" cx="70" cy="70" r="54" fill="none" stroke-width="16" stroke="var(--up)" stroke-dasharray="0 ${C}" data-d="${L} ${C}" transform="rotate(-90 70 70)" style="transition:stroke-dasharray 1.4s cubic-bezier(.2,.8,.2,1)"/><text x="70" y="68" text-anchor="middle" font-size="24" font-weight="800" fill="var(--ink)">${(ig/tot*100).toFixed(0)}%</text><text x="70" y="88" text-anchor="middle" font-size="13" fill="var(--mut)">investment grade</text></svg><div class="hb">${[['Investment grade',ig,'up'],['Non-investment grade',tot-ig,'dn']].map(([k,v,c])=>`<div><span class="${c}">${k}</span><b>${short(v)}</b></div>`).join('')}<div><span>Bonds</span><b>${B.filter(isIG).length} / ${B.filter(b=>!isIG(b)).length}</b></div></div></div></div>
+      <div class="card" style="grid-column:span 8"><h3>Rating ladder</h3><div class="ladder">${lad.map(([i,v])=>`<div class="${v?'':'z'}"><span>${rbadge({rating:M[i]})} <span class="sub">${S[i]}</span></span><em><i style="background:${rcol(i)}" data-w="${v/mxl*100}"></i></em><b style="text-align:right">${v?short(v)+' · '+(v/tot*100).toFixed(0)+'%':'—'}</b></div>`).join('')}</div></div>
+      <div class="card" style="grid-column:span 6"><h3>Maturity profile</h3><div class="mat">${bk.map(([l,v])=>`<div><b>${v?short(v):''}</b><i data-h="${v/mxb*100}"></i><span class="sub">${l}</span></div>`).join('')}</div></div>
+      <div class="card" style="grid-column:span 3"><h3>By sector</h3>${bars(grp('sector'))}</div>
+      <div class="card" style="grid-column:span 3"><h3>By country</h3>${bars(grp('country'))}</div>
+      <div class="card" style="grid-column:span 4"><h3>By rating agency</h3>${bars(grp('agency'))}</div>
+      <div class="card" style="grid-column:span 4"><h3>QCB segregation</h3>${bars(grp('qcb').map(([k,v])=>['Class '+k,v]))}</div>
+      <div class="card" style="grid-column:span 4"><h3>Lowest rated</h3>${[...B].sort((a,b)=>(notch(b.rating)??99)-(notch(a.rating)??99)).slice(0,4).map(b=>`<div class="pos"><span class="n">${esc(b.issuer||b.name)}</span><span class="v">${rbadge(b)}</span><span class="t">${esc(b.mat||'')} · ${b.cpn!=null?b.cpn.toFixed(2)+'%':''}</span><span class="r">${short(b.mv)}</span></div>`).join('')}</div>
+    </div>`;
+    later(()=>{p.querySelectorAll('[data-w]').forEach(i=>i.style.width=i.dataset.w+'%');p.querySelectorAll('[data-h]').forEach(i=>i.style.height=Math.max(2,i.dataset.h*.8)+'%');const c=$('#igc');if(c)c.setAttribute('stroke-dasharray',c.dataset.d)});
+  }
+}
+$('#panel').addEventListener('click',e=>{
+  const h=e.target.closest('th');if(h){const k=st.view;const [s,d]=st.sort[k];st.sort[k]=[h.dataset.k,s===h.dataset.k?-d:-1];panel();return}
+  const f=e.target.closest('.fch');if(f){st.ind=f.dataset.i;panel()}
+});
+$('#panel').addEventListener('keydown',e=>{
+  if(e.key!=='Enter'&&e.key!==' ')return;
+  const h=e.target.closest('th[data-k]');if(!h)return;
+  e.preventDefault();const k=st.view;const [s,d]=st.sort[k];st.sort[k]=[h.dataset.k,s===h.dataset.k?-d:-1];panel();
+});
+
+/* ---------- globe ---------- */
+function centroid(f){
+  const g=f.geometry,polys=g.type==='Polygon'?[g.coordinates]:g.coordinates;let best=polys[0],ba=0;
+  for(const p of polys){const r=p[0];let a=0;for(let i=0;i<r.length-1;i++)a+=r[i][0]*r[i+1][1]-r[i+1][0]*r[i][1];a=Math.abs(a);if(a>ba){ba=a;best=p}}
+  let x=0,y=0,z=0;for(const [lo,la] of best[0]){const L=lo*Math.PI/180,P=la*Math.PI/180;x+=Math.cos(P)*Math.cos(L);y+=Math.cos(P)*Math.sin(L);z+=Math.sin(P)}
+  return {lng:Math.atan2(y,x)*180/Math.PI,lat:Math.atan2(z,Math.hypot(x,y))*180/Math.PI};
+}
+const FIX={'United States of America':{lat:39,lng:-98},'Canada':{lat:57,lng:-100},'France':{lat:46.6,lng:2.4},'Norway':{lat:61,lng:9},'Russia':{lat:60,lng:95},'Qatar':{lat:25.3,lng:51.2}};
+const ctr=n=>FIX[n]||centroid(names.get(n));
+const dark=()=>document.documentElement.dataset.mode==='dark';
+function capCol(f){
+  const v=valOf(agg[f.properties.name]),mx=Math.max(...Object.values(agg).map(valOf),1);
+  if(f===st.sel)return dark()?'rgba(240,196,104,.92)':'rgba(196,146,48,.9)';
+  if(v>0){const a=.32+.5*Math.sqrt(v/mx);return dark()?`rgba(230,184,92,${a})`:`rgba(184,134,43,${a})`}
+  if(f===st.hover)return dark()?'rgba(255,255,255,.14)':'rgba(255,255,255,.4)';
+  return 'rgba(0,0,0,0)';
+}
+function paint(){
+  if(!world)return;
+  world.polygonCapColor(f=>capCol(f)).polygonSideColor(()=>dark()?'rgba(230,184,92,.35)':'rgba(168,122,30,.35)')
+    .polygonStrokeColor(f=>f===st.sel?'#fff2c8':dark()?'rgba(255,255,255,.18)':'rgba(255,255,255,.65)')
+    .polygonAltitude(f=>f===st.sel?.07:f===st.hover?.03:valOf(agg[f.properties.name])>0?.016:.006);
+  world.ringsData(Object.values(agg).filter(a=>valOf(a)>0&&names.has(a.name)).map(a=>({...ctr(a.name),sel:names.get(a.name)===st.sel})));
+}
+function select(f){
+  st.sel=f||null;paint();side();if(!world)return;
+  const c=world.controls();
+  if(f){const p=ctr(f.properties.name);c.autoRotate=false;world.pointOfView({lat:p.lat-16,lng:p.lng,altitude:1.2},1400)}
+  else{c.autoRotate=st.view==='ov';world.pointOfView({altitude:2.0},1200)}
+}
+let pts=[],TexC=null,glowTex=null,lights=[],cloudMesh=null;
+function glow(){
+  if(glowTex||!TexC)return glowTex;
+  const cv=document.createElement('canvas');cv.width=cv.height=64;const x=cv.getContext('2d'),g=x.createRadialGradient(32,32,0,32,32,32);
+  g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(.18,'rgba(255,240,200,.9)');g.addColorStop(.45,'rgba(255,200,110,.28)');g.addColorStop(1,'rgba(255,180,80,0)');
+  x.fillStyle=g;x.fillRect(0,0,64,64);glowTex=new TexC(cv);glowTex.needsUpdate=true;return glowTex;
+}
+function setLights(){
+  if(!world||!lights.length)return;
+  const sets=[[],[],[]];lights.forEach((l,i)=>sets[i%3].push({lat:l[0],lng:l[1]}));
+  world.particlesData(sets).particleAltitude(.005).particlesSize(dark()?2.4:1.9).particlesSizeAttenuation(true).particlesColor(()=>dark()?'#ffd98a':'#f2b541');
+  const tx=glow();if(tx)world.particlesTexture(()=>tx);
+  setTimeout(()=>{pts=[];world.scene().traverse(o=>{if(o.isPoints){o.material.transparent=true;o.material.depthWrite=false;o.material.blending=2;o.material.needsUpdate=true;pts.push(o)}})},200);
+}
+function twinkle(t){const b=dark()?.95:.6;pts.forEach((p,i)=>p.material.opacity=b*(.62+.38*Math.sin(t/(700+i*230)+i*2.1)));requestAnimationFrame(twinkle)}
+function addClouds(gm){
+  if(cloudMesh||!TexC||!world)return;
+  let MeshC=null,GeomC=null,MatC=null;
+  world.scene().traverse(o=>{if(!MeshC&&o.material===gm&&o.geometry){MeshC=o.constructor;GeomC=o.geometry.constructor;MatC=o.material.constructor}});
+  if(!MeshC||!GeomC||!MatC)return;
+  const img=new Image();
+  img.onload=()=>{
+    const tex=new TexC(img);tex.needsUpdate=true;
+    const mat=new MatC({map:tex,transparent:true,opacity:.4,depthWrite:false});
+    cloudMesh=new MeshC(new GeomC(world.getGlobeRadius()*1.01,64,64),mat);
+    world.scene().add(cloudMesh);
+    updateClouds(document.documentElement.dataset.wx,document.documentElement.dataset.mode);
+    if(!matchMedia('(prefers-reduced-motion:reduce)').matches)(function spin(){if(cloudMesh){cloudMesh.rotation.y+=.00032;requestAnimationFrame(spin)}})();
+  };
+  img.src='clouds.webp';
+}
+function updateClouds(wx,m){
+  if(!cloudMesh)return;
+  const op={clear:.3,cloudy:.65,fog:.55,rain:.72,storm:.8,dust:.42}[wx]??.42;
+  cloudMesh.material.opacity=m==='dark'?op*.75:op;
+  cloudMesh.material.color.set(wx==='storm'?0x9aa3ad:wx==='dust'?0xf0d9ab:0xffffff);
+}
+
+let weather=store.get('atlas-wx');
+const WXL={clear:'Clear',cloudy:'Cloudy',rain:'Rain',storm:'Storm',dust:'Dusty',fog:'Fog'};
+const WXI={sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',moon:'<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',cloudy:'<path d="M7 18h10a4 4 0 0 0 .5-8 6 6 0 0 0-11.5 1.5A3.3 3.3 0 0 0 7 18z"/>',rain:'<path d="M7 14h10a4 4 0 0 0 .5-8 6 6 0 0 0-11.5 1.5A3.3 3.3 0 0 0 7 14zM8 17l-1 3M12 17l-1 3M16 17l-1 3"/>',storm:'<path d="M7 14h10a4 4 0 0 0 .5-8 6 6 0 0 0-11.5 1.5A3.3 3.3 0 0 0 7 14zM12 14l-2 4h3l-2 4"/>',dust:'<path d="M3 8h12a3 3 0 1 0-3-3M3 12h16a3 3 0 1 1-3 3M3 16h8"/>',fog:'<path d="M4 9h16M3 13h18M5 17h14"/>'};
+const MODES=['auto','day','night','cloudy','rain','dust'];
+let rainOn=false,drops=[];
+function rain(on,heavy){
+  const cv=$('#rain'),x=cv.getContext('2d');rainOn=on;if(!on){x.clearRect(0,0,cv.width,cv.height);return}
+  cv.width=innerWidth;cv.height=innerHeight;drops=Array.from({length:heavy?420:260},()=>({x:Math.random()*cv.width,y:Math.random()*cv.height,l:10+Math.random()*18,v:9+Math.random()*9}));
+  const step=()=>{if(!rainOn)return;x.clearRect(0,0,cv.width,cv.height);x.strokeStyle=dark()?'rgba(170,200,230,.35)':'rgba(70,90,110,.35)';x.lineWidth=1.1;x.beginPath();
+    for(const d of drops){x.moveTo(d.x,d.y);x.lineTo(d.x-d.l*.18,d.y+d.l);d.y+=d.v;d.x-=d.v*.18;if(d.y>cv.height){d.y=-20;d.x=Math.random()*(cv.width+200)}}x.stroke();requestAnimationFrame(step)};
+  if(!matchMedia('(prefers-reduced-motion:reduce)').matches)requestAnimationFrame(step);
+}
+function clouds(){$('#wx').insertAdjacentHTML('afterbegin',Array.from({length:11},(_,i)=>{const w=260+Math.random()*420,d=60+Math.random()*80;return `<div class="cl" style="top:${-8+Math.random()*95}%;width:${w}px;height:${w*.45}px;animation-duration:${d}s;animation-delay:${-Math.random()*d}s"></div>`}).join(''))}
+let flashT=null;
+function storm(on){clearTimeout(flashT);if(!on||matchMedia('(prefers-reduced-motion:reduce)').matches)return;const f=$('#flash');const go=()=>{f.style.transition='none';f.style.opacity=dark()?.35:.5;requestAnimationFrame(()=>{f.style.transition='opacity .6s';f.style.opacity=0});flashT=setTimeout(go,5000+Math.random()*9000)};flashT=setTimeout(go,3000)}
+function theme(){
+  const h=new Date().getHours(),night=h<6||h>=18,md=st.mode;
+  let m=night?'dark':'light',wx='clear';
+  if(md==='auto')wx=weather?.c||'clear';else if(md==='day')m='light';else if(md==='night')m='dark';else wx=md;
+  document.documentElement.dataset.mode=m;document.documentElement.dataset.wx=wx;
+  rain(wx==='rain'||wx==='storm',wx==='storm');storm(wx==='storm');
+  $('#greet').textContent=h>=5&&h<12?'Good morning':h>=12&&h<18?'Good afternoon':'Good evening';
+  const ic=wx==='clear'?(m==='dark'?'moon':'sun'):wx;
+  const lab=md==='auto'?(weather?`Doha ${weather.t!=null?Math.round(weather.t)+'° · ':''}${WXL[wx]}${night&&wx==='clear'?' night':''}`:(night?'Auto · night':'Auto · day')):({day:'Day',night:'Night'}[md]||WXL[md]);
+  $('#mode').innerHTML=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">${WXI[ic]}</svg>${esc(lab)}`;
+  $('#mode').title=md==='auto'?'Follows the live weather in Doha and the time of day. Click to choose a look yourself.':'Click to change the look';
+  if(world){
+    world.globeImageUrl(m==='dark'?'night.jpg':'day.jpg').atmosphereColor(m==='dark'?'#7fb0ff':wx==='dust'?'#f6dcae':wx==='clear'?'#e8f6ff':'#e3e9ee').atmosphereAltitude(m==='dark'?.22:.17);
+    const L=world.lights(),dim=wx==='rain'||wx==='storm'?.6:wx==='clear'?1:.8;if(L[0])L[0].intensity=(m==='dark'?Math.PI*1.15:Math.PI*.9)*(m==='dark'?1:.9+.1*dim);if(L[1])L[1].intensity=m==='dark'?.25*Math.PI:.75*Math.PI*dim;
+    paint();setLights();updateClouds(wx,m);
+  }
+}
+function normWx(c){c=String(c||'').toLowerCase();return /storm|thunder/.test(c)?'storm':/rain|shower|drizzle/.test(c)?'rain':/dust|sand|haze/.test(c)?'dust':/fog|mist/.test(c)?'fog':/cloud|overcast/.test(c)?'cloudy':'clear'}
+async function getWeather(){
+  if(weather&&Date.now()-weather.at<30*60e3)return;
+  const sample=await samp;if(!sample)return;
+  try{const lim=await sample.limits();if(lim&&lim.webSearch===false)return}catch(e){}
+  try{
+    const r=await sample(`What is the weather in Doha, Qatar right now (${new Date().toUTCString()})? Reply with only JSON and no other text: {"condition":"clear|partly-cloudy|cloudy|rain|storm|fog|dust","tempC":number}. Use a current weather report, never a guess.`,{webSearch:true,modelTier:'quick'});
+    const j=JSON.parse((r.text||'').match(/\{[\s\S]*\}/)[0]);
+    const n=normWx(j.condition);
+    weather={c:n,t:isFinite(+j.tempC)?+j.tempC:null,at:Date.now()};store.set('atlas-wx',weather);theme();
+  }catch(e){}
+}
+$('#mode').onclick=()=>{st.mode=MODES[(MODES.indexOf(st.mode)+1)%MODES.length];store.set('atlas-mode',st.mode);theme()};
+function clock(){const d=new Date();$('#clock').textContent=d.toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'})+' · '+d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}
+setInterval(()=>{clock();if(st.mode==='auto'){const h=new Date().getHours();if((h>=6&&h<18?'light':'dark')!==document.documentElement.dataset.mode)theme()}},20000);
+$('#q').addEventListener('change',e=>{const v=e.target.value.trim().toLowerCase(),n=NAME[v]||[...names.keys()].find(k=>k.toLowerCase()===v||nice(k).toLowerCase()===v)||[...names.keys()].find(k=>k.toLowerCase().startsWith(v));if(n){go('ov');select(names.get(n));e.target.value='';e.target.blur()}});
+addEventListener('keydown',e=>{if(e.key==='Escape'){if(st.view!=='ov')go('ov');else if(st.sel)select(null)}});
+
+/* ---------- live prices ---------- */
+const samp=window.claude&&claude.use?claude.use('sample'):Promise.resolve(null);
+let busy=false,timer=null;
+function liveUI(){if(T.sh!=null)lpw();const n=T.nLive;$('#dot').className='live'+(n?' on':'');$('#reft').textContent=busy?'Fetching prices…':n?'Live · '+new Date(Math.max(...Object.values(live).map(l=>l.t))).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}):'Live prices';$('#ref').disabled=busy}
+async function refresh(auto){
+  if(busy)return;const sample=await samp;
+  if(!sample){if(!auto)toast('Live prices work when this page is opened on claude.ai, signed in.');return}
+  let lim={};try{lim=await sample.limits()}catch(e){}
+  if(lim&&lim.webSearch===false){if(!auto)toast('Live prices need web search, which is not available for this account right now.');return}
+  busy=true;liveUI();
+  const list=D.shares.map(s=>`${s.code} (${tc(s.name)})`).join(', ');
+  const prompt=`Find the most recent last-traded or closing share price, in Qatari riyals (QAR), on the Qatar Stock Exchange for each of these listed companies. Today is ${new Date().toDateString()}. Use reliable market sources such as qe.com.qa, Reuters, Investing.com, Google Finance, Mubasher, Argaam or Zawya.
+Tickers: ${list}
+Also find the current weather in Doha, Qatar.
+Reply with only JSON and no other text: {"asof":"date and time of the prices as the sources state it","prices":{"TICKER":number},"weather":{"condition":"clear|partly-cloudy|cloudy|rain|storm|fog|dust","tempC":number},"sources":["https://..."]}. Leave out any ticker whose current price you cannot find. Never guess or estimate a price.`;
+  try{
+    const r=await sample(prompt,{webSearch:true,modelTier:'default'});
+    const m=(r.text||'').match(/\{[\s\S]*\}/);const j=m?JSON.parse(m[0]):null;
+    let ok=0;const now=Date.now();
+    if(j&&j.prices)for(const s of D.shares){const v=parseFloat(j.prices[s.code]);if(isFinite(v)&&v>0&&s.price&&v/s.price>.3&&v/s.price<3){const h=((live[s.code]&&live[s.code].h)||[]).concat([[now,v]]).slice(-30);live[s.code]={p:v,t:now,asof:String(j.asof||'').slice(0,60),h};ok++}}
+    if(j&&j.weather){weather={c:normWx(j.weather.condition),t:isFinite(+j.weather.tempC)?+j.weather.tempC:null,at:now};store.set('atlas-wx',weather);theme()}
+    store.set('atlas-live',live);compute();render();lpw(true);
+    const src=[...(r.sources||[]),...((j&&j.sources)||[]).map(u=>({url:u,title:u}))].filter(s=>/^https:\/\//.test(s.url)).slice(0,3);
+    toast(ok?`Updated ${ok} of ${D.shares.length} share prices${j.asof?' · as of '+esc(String(j.asof).slice(0,60)):''}${src.length?' · '+src.map(s=>`<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc((s.title||s.url).slice(0,32))}</a>`).join(' · '):''}`:'No current prices were found. Statement prices are still shown.',8000);
+    if(!timer)timer=setInterval(()=>refresh(true),15*60*1000);
+  }catch(e){toast(e&&e.code==='rate_limited'?'Too many price requests. Try again in a few minutes.':e&&e.code==='not_granted'?'Live prices were not allowed for this page.':'Prices could not be fetched right now.')}
+  busy=false;liveUI();
+}
+$('#ref').onclick=()=>refresh(false);
+
+/* ---------- Excel upload ---------- */
+let xlsxP=null;
+const loadX=()=>xlsxP??=new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';s.onload=()=>ok(window.XLSX);s.onerror=no;document.head.appendChild(s)});
+$('#imp').onclick=()=>{loadX();$('#file').click()};
+$('#file').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  toast('Reading '+esc(f.name)+'…');
+  try{const X=await loadX(),wb=X.read(await f.arrayBuffer(),{cellDates:true});const d=parseWB(X,wb);
+    if(!d.shares.length&&!d.bonds.length){toast('No shares or bonds were found. Each sheet needs a header row with ISIN.');return}
+    D=d;store.set('atlas-data',D);live={};store.set('atlas-live',live);compute();render();
+    toast(`Loaded ${D.shares.length} shares and ${D.bonds.length} bonds from ${esc(f.name)}`);
+  }catch(err){console.error(err);toast('That file could not be read as an Excel workbook.')}
+};
+function parseWB(X,wb){
+  const out={company:D.company,asof:D.asof,shares:[],bonds:[]},isin=/^[A-Z]{2}[A-Z0-9]{9}\d$/;
+  for(const n of wb.SheetNames){
+    const rows=X.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:null});
+    for(const r of rows.slice(0,4))for(const c of r)if(typeof c==='string'){const m=c.match(/of\s+(\d{1,2})\/(\d{1,2})\/(\d{4})/i);if(m)out.asof=new Date(+m[3],m[2]-1,+m[1]).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});if(/company/i.test(c)&&c.length<60&&!/shares|bond/i.test(c))out.company=c.replace(/([a-z])([A-Z])/g,'$1 $2').trim()}
+    const hi=rows.findIndex(r=>r.some(c=>typeof c==='string'&&c.trim().toLowerCase()==='isin'));if(hi<0)continue;
+    const h=rows[hi],sub=rows[hi+1]||[];let last='';
+    const cols=h.map((a,j)=>{a=a?String(a).trim():'';const b=sub[j]?String(sub[j]).trim():'';if(a)last=a;return [(a||(b?last:'')).toLowerCase(),b.toLowerCase()]});
+    const f=(keys,sb)=>{for(const k of [].concat(keys)){const j=cols.findIndex(([a,b])=>(a.includes(k)||(!a&&b.includes(k))||b===k)&&(!sb||b.includes(sb)));if(j>=0)return j}return -1};
+    const fx=(keys,sb)=>{for(const k of [].concat(keys)){const j=cols.findIndex(([a,b])=>b===k&&(!sb||b.includes(sb)));if(j>=0)return j}return f(keys,sb)};
+    const ii=f('isin'),bond=cols.some(([a])=>a.includes('nominal'));let cust='';
+    const num=v=>typeof v==='number'&&isFinite(v)?v:(typeof v==='string'&&/^-?[\d,.]+$/.test(v.trim())?parseFloat(v.replace(/,/g,'')):null);
+    for(const r of rows.slice(hi+1)){
+      const g=j=>j>=0?r[j]:null,v=g(ii);
+      if(!(typeof v==='string'&&isin.test(v.trim()))){const nm=r[ii+1];if(bond&&typeof nm==='string'&&!/total/i.test(nm))cust=nm.trim();continue}
+      if(!bond){
+        const qty=num(g(f(['no of shares','quantity','shares']))),price=num(g(f(['nav','price']))),costJ=cols.findIndex(([a])=>a==='cost');
+        out.shares.push({isin:v.trim(),code:String(g(f(['code','ticker','symbol']))||'').trim(),name:String(g(f(['security name','name']))||''),qty,avg:num(g(f('average cost'))),cost:num(g(costJ>=0?costJ:f('cost'))),price,mv:num(g(f('market value')))??(qty&&price?qty*price:null),ind:g(f(['industry','sector'])),country:String(g(f('country'))||'Qatar').trim()});
+      }else{
+        const ccy=String(g(f('currency'))||'USD').trim().toUpperCase(),nom=num(g(f('nominal')));
+        const mq=num(g(f('market value','qr'))),mu=num(g(f('market value','us')));
+        let mv=mq||(mu?mu*(FX[ccy]||FX.USD):null);const atNom=!mv;if(atNom)mv=(nom||0)*(FX[ccy]||FX.USD);
+        const mat=g(f('maturity'));let cp=num(g(f('coupon')));if(cp!=null&&cp<1)cp*=100;
+        const igv=g(f(['invetment','investment']));const qj=f('qcb');
+        out.bonds.push({isin:v.trim(),name:String(g(f('bond name'))||''),issuer:String(g(fx('issuer'))||'').trim(),country:String(g(fx('country'))||'').trim(),nominal:nom,ccy,cost:num(g(f('total cost','qr')))||0,mv,atNom,rating:g(f('rating'))?String(g(f('rating'))).trim():null,agency:g(f('agency')),mat:mat instanceof Date?new Date(mat.getTime()-mat.getTimezoneOffset()*6e4).toISOString().slice(0,10):null,cpn:cp,ig:igv==null?null:!/^not/i.test(String(igv).trim()),qcb:g(qj),sector:qj>=0?r[qj+1]:null,cust});
+      }
+    }
+  }
+  return out;
+}
+
+/* ---------- render & boot ---------- */
+function render(){hero();ring();industries();movers();side();paint();liveUI();if(st.view!=='ov')panel();$('#clist').innerHTML=[...names.keys()].sort().map(n=>`<option value="${esc(nice(n))}">`).join('')}
+
+D=store.get('atlas-data')||DEFAULT;
+clouds();nav();clock();theme();compute();render();$('#app').dataset.view='ov';
+
+const intro=$('#intro'),app=$('#app'),rm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+$('#welc').innerHTML='Welcome back, <b>Doha Insurance Group</b>';
+let opened=false;
+function open(){if(opened)return;opened=true;intro.classList.add('gone');app.classList.add('fly');setTimeout(()=>{app.classList.remove('pre');setTimeout(()=>document.body.classList.add('in'),500)},60)}
+intro.onclick=open;setTimeout(open,rm?0:5600);setTimeout(()=>{const lt=Object.values(live).reduce((a,l)=>Math.max(a,l.t),0);if(Date.now()-lt>15*60e3)refresh(true);else getWeather()},6000);
+
+try{
+  const el=$('#globe');
+  world=new Globe(el,{animateIn:true});
+  world.width(innerWidth).height(innerHeight*1.9).backgroundColor('rgba(0,0,0,0)').showGraticules(false).polygonsTransitionDuration(350)
+    .polygonLabel(f=>{const n=f.properties.name,a=agg[n];return `<b>${esc(nice(n))}</b><br>${a?`<span>${money(valOf(a))}</span><br>${a.shares.length} shares · ${a.bonds.length} bonds`:'No holdings'}`})
+    .onPolygonHover(f=>{st.hover=f;paint();el.style.cursor=f?'pointer':''})
+    .onPolygonClick(f=>select(f===st.sel?null:f))
+    .ringColor(r=>t=>dark()?`rgba(255,214,130,${(1-t)*(r.sel?1:.75)})`:`rgba(184,134,43,${(1-t)*(r.sel?1:.75)})`)
+    .ringMaxRadius(r=>r.sel?6:3.4).ringPropagationSpeed(r=>r.sel?3:1.6).ringRepeatPeriod(r=>r.sel?700:1500).ringAltitude(.018)
+    .onGlobeReady(()=>{$('#load').style.opacity=0;const m=world.globeMaterial();if(m.map)TexC=m.map.constructor;setLights();addClouds(m)});
+  const c=world.controls();c.autoRotate=true;c.autoRotateSpeed=.25;c.enableDamping=true;c.minDistance=130;c.maxDistance=480;
+  world.pointOfView({lat:14,lng:45,altitude:2.0});
+  addEventListener('resize',()=>{world.width(innerWidth).height(innerHeight*1.9);if(rainOn)theme()});
+  theme();requestAnimationFrame(twinkle);
+  fetch('countries.json').then(r=>r.json()).then(topo=>{
+    const feats=topojson.feature(topo,topo.objects.countries).features.filter(f=>f.properties.name!=='Antarctica');
+    feats.forEach(f=>names.set(f.properties.name,f));world.polygonsData(feats);compute();render();
+  });
+  fetch('lights.json').then(r=>r.json()).then(l=>{lights=l;setLights()});
+}catch(e){$('#load').textContent='The 3D globe needs WebGL, which this browser has turned off.';console.error(e)}
+}
+</script>
+</body>
+</html>
